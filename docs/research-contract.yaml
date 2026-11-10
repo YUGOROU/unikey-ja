@@ -1,0 +1,323 @@
+schema_version: "1.0"
+
+project:
+  id: "smartwatch_surface_japanese_input"
+  name: "Smartwatch Surface Japanese Input"
+  stage: "v0"
+
+objective:
+  hypothesis: >-
+    A smartwatch worn on the typing hand can support Japanese surface text input
+    without reconstructing fingertip position when a learned temporal classifier
+    is calibrated on the user's wrist-motion sequences; a fan-shaped flick layout
+    remains the sensor-oriented candidate to compare against Romaji QWERTY.
+
+decisions:
+  v0_input_methods:
+    label: "v0 input methods"
+    value:
+      baseline: "Romaji QWERTY surface typing"
+      candidate: "fan-shaped Japanese flick keyboard"
+    authority: "researcher"
+    status: "locked"
+    rationale: >-
+      The comparison remains a UniKey-aligned Romaji QWERTY baseline versus the
+      sensor-oriented fan-shaped Japanese flick candidate.
+
+  fan_encoding:
+    label: "Fan keyboard encoding"
+    value:
+      topology: "single arc with 10 kana-row sectors around a HOME origin"
+      kana_rows:
+        - "あ"
+        - "か"
+        - "さ"
+        - "た"
+        - "な"
+        - "は"
+        - "ま"
+        - "や"
+        - "ら"
+        - "わ"
+      local_flick:
+        center: "a-vowel / base kana"
+        counterclockwise: "i-vowel"
+        radial_out: "u-vowel"
+        clockwise: "e-vowel"
+        radial_in: "o-vowel"
+    authority: "researcher"
+    status: "locked"
+    rationale: >-
+      The candidate preserves the single-arc, HOME-relative reach code and one
+      sector-local five-way flick grammar instead of reconstructing fingertip XY.
+
+  fan_geometry_tuning:
+    label: "Numerical fan geometry and motion envelope tuning"
+    value:
+      home_origin: [0.0, 0.0]
+      radius_normalized: 1.0
+      arc_start_degrees: -72.0
+      arc_end_degrees: 72.0
+      sector_step_degrees: 16.0
+      sector_gap_degrees: 2.0
+      visualization_radius_px: 260
+      motion_envelope_labels: ["small", "natural", "large"]
+    authority: "codex"
+    status: "delegated"
+    rationale: >-
+      Codex may expose and tune numerical sector angles, arc radius, gaps, visual
+      guide sizes, and practical motion-envelope parameters using calibration data,
+      while preserving the locked topology, kana-row order, HOME origin, and
+      sector-local flick semantics.
+
+  sensor_observation_contract:
+    label: "Sensor observation contract"
+    value:
+      preserve_raw_trace: true
+      preferred_channels:
+        - "timestamp"
+        - "userAcceleration.xyz"
+        - "rotationRate.xyz"
+        - "gravity.xyz"
+        - "attitude/quaternion"
+        - "raw accelerometer when available"
+      reference_frame: "HOME-relative"
+      phases:
+        - "reach"
+        - "flick"
+      position_reconstruction: false
+    authority: "researcher"
+    status: "locked"
+    rationale: >-
+      The experiment continues to test direct decoding from wrist motion. Raw
+      traces are preserved, and explicit wrist/fingertip trajectory reconstruction
+      or inverse kinematics remains outside the hypothesis.
+
+  realtime_calibration:
+    label: "Realtime user-to-sensor calibration loop"
+    value:
+      purpose:
+        - "show how different reach and flick motions appear in sensor space"
+        - "collect labeled examples across practical motion magnitudes and directions"
+        - "make model predictions and uncertainty visible after a model is available"
+      host: "macOS realtime HTML view"
+      physical_distance_estimation: false
+    authority: "researcher"
+    status: "locked"
+    rationale: >-
+      The first E2E path worked, but classification evidence is insufficient and
+      the comfortable/separable reach and flick motion envelope is not yet known.
+      Calibration must therefore be an explicit part of v0 rather than an implicit
+      implementation assumption.
+
+  calibration_protocol_implementation:
+    label: "Calibration sweep and UI implementation details"
+    value:
+      relative_motion_prompts: ["small", "natural", "large"]
+      automatic_capture:
+        preparation_seconds: 5.0
+        home_seconds: 2.0
+        reach_seconds: 3.0
+        flick_seconds: 1.5
+        phase_cues: "Watch haptics and visible phase labels"
+      pilot_sweep:
+        sectors: ["あ", "か", "な", "わ"]
+        directions: ["center", "counterclockwise", "radial_out", "clockwise", "radial_in"]
+        repetitions_per_motion_prompt: 1
+      main_dataset:
+        repetitions_per_sector_direction: 8
+        collection: "spread across sessions within the selected comfortable envelope"
+      sensor_space_magnitude_proxies:
+        - "peak user-acceleration magnitude"
+        - "integrated absolute user acceleration"
+        - "peak rotation-rate magnitude"
+        - "integrated absolute rotation rate"
+        - "HOME-relative terminal orientation angle"
+    authority: "codex"
+    status: "delegated"
+    rationale: >-
+      Codex may choose the guided sweep order, relative motion-magnitude prompts,
+      sample counts, visualizations, derived sensor-space magnitude proxies, and
+      interactive controls. The UI must not claim IMU-derived values are physical
+      centimeters unless an external position reference is introduced.
+
+  sensor_preprocessing_implementation:
+    label: "Sensor preprocessing implementation details"
+    value:
+      target_sample_rate_hz: 50
+      sequence_length: 128
+      channels:
+        - "HOME-mean-relative userAcceleration.xyz"
+        - "HOME-mean-relative rotationRate.xyz"
+        - "HOME-mean-relative gravity.xyz"
+        - "HOME-relative attitude quaternion.wxyz"
+      active_window: "reach and flick client labels, with deterministic fallback"
+      resampling: "linear interpolation on a uniform time grid"
+      length_handling: "interpolate the active window to 128 steps"
+      normalization: "training-split per-channel mean and standard deviation after HOME-relative transform"
+      augmentation:
+        - "small Gaussian sensor noise on training samples"
+        - "minor temporal resampling jitter on training samples"
+      preserve_phase_boundary: true
+    authority: "codex"
+    status: "delegated"
+    rationale: >-
+      Codex may choose resampling, filtering, segmentation, windowing,
+      normalization, channel selection, padding/cropping, and light augmentation.
+      The learned-model input must retain temporal structure and the raw trace must
+      remain available separately; no fingertip-position reconstruction is allowed.
+
+  v0_classifier_strategy:
+    label: "v0 classifier strategy"
+    value:
+      primary: "trained temporal Transformer classifier"
+      baseline: "TypeSafe Jev classifier"
+      targets:
+        sector: "10-way kana-row sector"
+        direction: "5-way center/counterclockwise/radial_out/clockwise/radial_in"
+      user_scope: "single user"
+    authority: "researcher"
+    status: "locked"
+    rationale: >-
+      E2E communication is already working while Jev classification is not yet
+      accurate enough to establish observability from the first sample. v0 now
+      trains a temporal classifier from the collected wrist-motion sequences while
+      retaining Jev as a typed probabilistic baseline.
+
+  temporal_transformer_implementation:
+    label: "Temporal Transformer implementation details"
+    value:
+      input_shape: "128 x 13 temporal wrist-sensor tensor plus phase embedding"
+      input_projection_width: 64
+      transformer_layers: 2
+      attention_heads: 4
+      feedforward_width: 128
+      positional_encoding: "learned"
+      pooling: "masked mean"
+      dropout: 0.1
+      heads:
+        sector: 10
+        direction: 5
+      optimizer: "AdamW"
+      learning_rate: 0.0003
+      weight_decay: 0.01
+      batch_size: 32
+      max_epochs: 80
+      early_stopping_patience: 10
+      validation_split: "deterministic stratified held-out trials, 20 percent per composed class when possible"
+      execution: "PyTorch MPS when available, otherwise CPU"
+      checkpoint_selection: "lowest held-out combined cross-entropy"
+    authority: "codex"
+    status: "delegated"
+    rationale: >-
+      Codex may choose sequence length, channel embedding, hidden width, layer and
+      head counts, positional encoding, pooling, optimizer, learning-rate schedule,
+      regularization, and MPS/CPU execution details. The model must consume temporal
+      wrist-sensor sequences and expose separate sector and direction predictions.
+
+  evaluation_threshold:
+    label: "Accuracy threshold for declaring the input method successful"
+    value: null
+    authority: "researcher"
+    status: "open"
+    rationale: >-
+      A meaningful threshold has not yet been selected; the next evidence should
+      come from repeated held-out single-user samples rather than n=1 behavior.
+
+  data_logging:
+    label: "v0 dataset logging"
+    value:
+      - "raw timestamped sensor trace"
+      - "preprocessed model input"
+      - "ground-truth sector and flick direction"
+      - "motion/calibration prompt metadata"
+      - "Jev probability distributions when evaluated"
+      - "Transformer logits/probabilities when evaluated"
+      - "prediction, latency, and failure state"
+    authority: "researcher"
+    status: "locked"
+    rationale: >-
+      The dataset now serves both calibration and supervised temporal-model
+      training, and must preserve enough information to diagnose geometry,
+      preprocessing, and classifier failures independently.
+
+  demo_transport:
+    label: "Watch-to-Mac demo transport"
+    value: "Apple Watch sends sensor input to a macOS-hosted HTTPS server using URLSession POST"
+    authority: "researcher"
+    status: "locked"
+    rationale: >-
+      The E2E transport path has already worked and remains the v0 architecture.
+
+  mac_server_scope:
+    label: "macOS server responsibilities"
+    value:
+      - "receive and log Watch sensor requests"
+      - "realtime calibration and sensor visualization"
+      - "sensor preprocessing"
+      - "Temporal Transformer training and inference"
+      - "Jev baseline requests and probability logging"
+      - "kana composition"
+      - "IME decode"
+      - "realtime HTML view for traces, calibration, predictions, probabilities, kana, and converted text"
+    authority: "researcher"
+    status: "locked"
+    rationale: >-
+      The Mac remains the inspectable development host and now also owns calibration
+      and learned-model training/inference while the Watch stays a thin sensor client.
+
+  japanese_decode:
+    label: "Final Japanese decoding"
+    value: "IME-based kana-kanji conversion"
+    authority: "researcher"
+    status: "locked"
+    rationale: >-
+      The sensor system produces Japanese input symbols while ordinary IME decoding
+      handles language-level kana-kanji conversion.
+
+  ime_backend_priority:
+    label: "IME backend priority"
+    value:
+      primary: "macOS default Japanese IME if it can be bridged cleanly and maintainably"
+      fallback: "AzooKeyKanaKanjiConverter with Miwa-Keita/zenz-v3.2-small-gguf"
+    authority: "researcher"
+    status: "locked"
+    rationale: >-
+      Prefer the platform-default IME for the demo, but avoid brittle integration;
+      use the open AzooKey/Zenzai path when a clean default-IME bridge is impractical.
+
+experiment:
+  success_conditions:
+    - >-
+      The existing Apple Watch to macOS HTTPS path continues to record synchronized
+      raw sensor traces and ground-truth labels reliably during repeated trials.
+    - >-
+      A realtime calibration view makes reach/flick sensor traces, derived
+      sensor-space motion magnitudes, labels, and available classifier outputs
+      inspectable while the user varies motion naturally.
+    - >-
+      A labeled single-user dataset contains repeated examples across fan sectors
+      and flick directions and is split so that evaluation includes held-out trials.
+    - >-
+      A temporal Transformer can be trained and run on the macOS server to produce
+      separate sector and direction predictions, with per-class accuracy and
+      confusion data reported on held-out samples.
+    - >-
+      Jev remains evaluable on the same labeled examples as a probabilistic baseline
+      so the learned temporal model can be compared against the original v0 approach.
+    - >-
+      The evidence is sufficient for the researcher to choose a practical movement
+      envelope and decide whether to keep or revise the fan geometry before broader
+      typing evaluation against Romaji QWERTY.
+  non_goals:
+    - "Multi-user generalization"
+    - "Few-shot personalization"
+    - "Production-ready Japanese IME design"
+    - "A complete general-purpose Japanese keyboard"
+    - "Explicit wrist or fingertip XYZ reconstruction"
+    - "Inverse kinematics reconstruction"
+    - "Generative trajectory modeling or DiT training in v0"
+    - "On-device Transformer deployment on Apple Watch in v0"
+    - "Watch Agent integration"
+    - "Production hardening"
+    - "General-purpose wearable-input framework design"
